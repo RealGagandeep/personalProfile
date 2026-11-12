@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Admin</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+</head>
+<body>
+<div class="container">
+    <nav class="site">
+        <a class="name" href="index.html">Gagandeep Singh</a>
+        <span class="links"><a href="#" id="logout" class="hidden">Log out</a></span>
+    </nav>
+
+    <!-- Step 1: login -->
+    <section id="login">
+        <h1>Sign in</h1>
+        <label>User ID</label><input id="uid" autocomplete="username">
+        <label>Password</label><input id="pw" type="password" autocomplete="current-password">
+        <button id="loginBtn">Sign in</button>
+        <p class="error" id="loginErr"></p>
+    </section>
+
+    <!-- Step 2: GitHub token (needed once per browser to publish) -->
+    <section id="tokenBox" class="hidden">
+        <h1>Connect GitHub</h1>
+        <p class="notice">Saving posts commits files to the <code>posts/</code> folder of your repository. Paste a
+            <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a>
+            with access to only this repository and <em>Contents: Read and write</em> permission. It is stored only in this browser.</p>
+        <label>GitHub token</label><input id="token" type="password">
+        <button id="tokenBtn">Save token</button>
+        <p class="error" id="tokenErr"></p>
+    </section>
+
+    <!-- Step 3: manage posts -->
+    <section id="manager" class="hidden">
+        <div class="row" style="justify-content:space-between">
+            <h1 style="margin:0">Essays</h1>
+            <button id="newBtn">New essay</button>
+        </div>
+        <ul class="plain essay-list" id="list" style="margin-top:24px"></ul>
+        <p class="notice">Changes appear on the live site about a minute after saving (GitHub Pages rebuild).</p>
+    </section>
+
+    <section id="editor" class="hidden">
+        <h1 id="edHeading">Edit essay</h1>
+        <label>Title</label><input id="fTitle">
+        <div class="row">
+            <div style="flex:1;min-width:200px"><label>Slug (URL)</label><input id="fSlug" placeholder="my-essay"></div>
+            <div style="flex:1;min-width:160px"><label>Date</label><input id="fDate" type="date"></div>
+        </div>
+        <label>Summary (optional)</label><input id="fSummary">
+        <label>Body (Markdown)</label><textarea id="fBody"></textarea>
+        <div class="row">
+            <button id="saveBtn">Save &amp; publish</button>
+            <button id="previewBtn" class="secondary">Preview</button>
+            <button id="cancelBtn" class="secondary">Cancel</button>
+            <button id="deleteBtn" class="danger">Delete</button>
+        </div>
+        <p class="notice" id="status"></p>
+        <div class="post-body hidden" id="preview" style="border-top:1px solid var(--rule);margin-top:24px"></div>
+    </section>
+</div>
+
+<script>
+// ---- Configuration ----
+const REPO   = 'realgagandeep/personalProfile';
+const BRANCH = 'main';
+// SHA-256 of "<id>:<password>". Only the hash is stored; the password is not in the code.
+const CRED_HASH = 'b0a536b6cc09fad9d48174f06f69975dcb3c8798bd7470dc88a471c997c88922';
+
+const $ = id => document.getElementById(id);
+const show = (...ids) => ['login','tokenBox','manager','editor'].forEach(s => $(s).classList.toggle('hidden', !ids.includes(s)));
+const store = {
+    get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+    del: k => { try { localStorage.removeItem(k); } catch {} },
+};
+let sessionOk = false;
+try { sessionOk = sessionStorage.getItem('admin_ok') === '1'; } catch {}
+
+async function sha256(s) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function b64encode(str) {
+    const bytes = new TextEncoder().encode(str); let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+}
+function b64decode(b64) {
+    const bin = atob(b64.replace(/\n/g, ''));
+    return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+
+// ---- GitHub API ----
+async function gh(path, opts = {}) {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}` + (opts.method ? '' : `?ref=${BRANCH}&t=${Date.now()}`), {
+        ...opts,
+        headers: { 'Authorization': 'Bearer ' + store.get('gh_token'), 'Accept': 'application/vnd.github+json', ...(opts.headers || {}) },
+    });
+    if (res.status === 404 && !opts.method) return null;
+    if (!res.ok) throw new Error(`GitHub ${res.status}: ${(await res.json().catch(() => ({}))).message || res.statusText}`);
+    return res.json();
+}
+async function readFile(path) {
+    const f = await gh(path);
+    return f ? { text: b64decode(f.content), sha: f.sha } : { text: null, sha: null };
+}
+async function writeFile(path, text, sha, message) {
+    return gh(path, { method: 'PUT', body: JSON.stringify({ message, content: b64encode(text), branch: BRANCH, ...(sha ? { sha } : {}) }) });
+}
+async function deleteFile(path, sha, message) {
+    return gh(path, { method: 'DELETE', body: JSON.stringify({ message, sha, branch: BRANCH }) });
+}
+
+// Regenerate sitemap.xml so Google finds new essays.
+const SITE = 'https://realgagandeep.github.io/personalProfile/';
+async function updateSitemap(list) {
+    const urls = [`  <url><loc>${SITE}</loc></url>`].concat(list.map(p =>
+        `  <url><loc>${SITE}post.html?slug=${p.slug}</loc>${p.date ? `<lastmod>${p.date}</lastmod>` : ''}</url>`));
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+    const cur = await readFile('sitemap.xml');
+    await writeFile('sitemap.xml', xml, cur.sha, 'Update sitemap');
+}
+
+// ---- State ----
+let posts = [], indexSha = null, editing = null; // editing = original slug or '' for new
+
+async function loadList() {
+    const ul = $('list');
+    ul.innerHTML = '<li class="meta">Loading…</li>';
+    try {
+        const f = await readFile('posts/index.json');
+        posts = f.text ? JSON.parse(f.text) : [];
+        indexSha = f.sha;
+    } catch (e) {
+        if (/401|403/.test(e.message)) { store.del('gh_token'); $('tokenErr').textContent = 'Token rejected — please enter a valid one.'; show('tokenBox'); return; }
+        ul.innerHTML = `<li class="error">${e.message}</li>`; return;
+    }
+    posts.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    ul.innerHTML = posts.length ? '' : '<li class="meta">No essays yet.</li>';
+    for (const p of posts) {
+        const li = document.createElement('li');
+        const a = document.createElement('a');
+        a.href = '#'; a.className = 'title'; a.textContent = p.title;
+        a.onclick = e => { e.preventDefault(); openEditor(p.slug); };
+        const m = document.createElement('div'); m.className = 'meta'; m.textContent = `${p.date || ''} · /${p.slug}`;
+        li.append(a, m); ul.append(li);
+    }
+}
+
+async function openEditor(slug) {
+    editing = slug;
+    const p = posts.find(x => x.slug === slug) || { title: '', slug: '', date: new Date().toISOString().slice(0, 10), summary: '' };
+    $('edHeading').textContent = slug ? 'Edit essay' : 'New essay';
+    $('fTitle').value = p.title; $('fSlug').value = p.slug; $('fDate').value = p.date || ''; $('fSummary').value = p.summary || '';
+    $('fBody').value = slug ? 'Loading…' : '';
+    $('deleteBtn').classList.toggle('hidden', !slug);
+    $('preview').classList.add('hidden'); $('status').textContent = '';
+    show('editor');
+    if (slug) $('fBody').value = (await readFile(`posts/${slug}.md`)).text || '';
+}
+
+async function save() {
+    const title = $('fTitle').value.trim();
+    const slug = ($('fSlug').value.trim() || title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!title || !slug) { $('status').textContent = 'Title is required.'; return; }
+    if (slug !== editing && posts.some(p => p.slug === slug)) { $('status').textContent = 'That slug is already used.'; return; }
+    $('saveBtn').disabled = true; $('status').textContent = 'Publishing…';
+    try {
+        const entry = { slug, title, date: $('fDate').value, summary: $('fSummary').value.trim() };
+        const existing = await readFile(`posts/${slug}.md`);
+        await writeFile(`posts/${slug}.md`, $('fBody').value, existing.sha, `${editing ? 'Update' : 'Add'} essay: ${title}`);
+        if (editing && editing !== slug) { // renamed: remove old file
+            const old = await readFile(`posts/${editing}.md`);
+            if (old.sha) await deleteFile(`posts/${editing}.md`, old.sha, `Rename essay ${editing} -> ${slug}`);
+        }
+        const idx = await readFile('posts/index.json');
+        let list = idx.text ? JSON.parse(idx.text) : [];
+        list = list.filter(p => p.slug !== editing && p.slug !== slug).concat(entry);
+        await writeFile('posts/index.json', JSON.stringify(list, null, 2) + '\n', idx.sha, `Update essay index (${slug})`);
+        await updateSitemap(list);
+        $('status').textContent = 'Published.';
+        await loadList(); show('manager');
+    } catch (e) { $('status').textContent = e.message; }
+    $('saveBtn').disabled = false;
+}
+
+async function remove() {
+    if (!editing || !confirm('Delete this essay permanently?')) return;
+    $('status').textContent = 'Deleting…';
+    try {
+        const f = await readFile(`posts/${editing}.md`);
+        if (f.sha) await deleteFile(`posts/${editing}.md`, f.sha, `Delete essay: ${editing}`);
+        const idx = await readFile('posts/index.json');
+        const list = JSON.parse(idx.text || '[]').filter(p => p.slug !== editing);
+        await writeFile('posts/index.json', JSON.stringify(list, null, 2) + '\n', idx.sha, `Remove ${editing} from index`);
+        await updateSitemap(list);
+        await loadList(); show('manager');
+    } catch (e) { $('status').textContent = e.message; }
+}
+
+// ---- Wiring ----
+function afterLogin() {
+    $('logout').classList.remove('hidden');
+    if (!store.get('gh_token')) { show('tokenBox'); return; }
+    show('manager'); loadList();
+}
+$('loginBtn').onclick = async () => {
+    const h = await sha256($('uid').value.trim() + ':' + $('pw').value);
+    if (h !== CRED_HASH) { $('loginErr').textContent = 'Incorrect ID or password.'; return; }
+    try { sessionStorage.setItem('admin_ok', '1'); } catch {}
+    $('pw').value = ''; afterLogin();
+};
+$('pw').onkeydown = e => { if (e.key === 'Enter') $('loginBtn').click(); };
+$('tokenBtn').onclick = () => {
+    const t = $('token').value.trim();
+    if (!t) { $('tokenErr').textContent = 'Paste a token.'; return; }
+    store.set('gh_token', t); $('token').value = ''; $('tokenErr').textContent = ''; afterLogin();
+};
+$('logout').onclick = e => {
+    e.preventDefault();
+    try { sessionStorage.removeItem('admin_ok'); } catch {}
+    if (confirm('Also forget the GitHub token on this browser?')) store.del('gh_token');
+    location.reload();
+};
+$('newBtn').onclick = () => openEditor('');
+$('cancelBtn').onclick = () => show('manager');
+$('saveBtn').onclick = save;
+$('deleteBtn').onclick = remove;
+$('previewBtn').onclick = () => {
+    const pv = $('preview');
+    pv.innerHTML = DOMPurify.sanitize(marked.parse($('fBody').value));
+    pv.classList.toggle('hidden');
+};
+
+if (sessionOk) afterLogin(); else show('login');
+</script>
+</body>
+</html>

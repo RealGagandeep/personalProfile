@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gagandeep Singh</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+</head>
+<body>
+<div class="container">
+    <nav class="site">
+        <a class="name" href="index.html">Gagandeep Singh</a>
+        <span class="links"><a href="index.html#essays">Essays</a></span>
+    </nav>
+    <article>
+        <h1 id="title"></h1>
+        <div class="meta" id="date"></div>
+        <div class="post-body" id="body"><p class="meta">Loading…</p></div>
+    </article>
+    <footer><a href="index.html#essays">← All essays</a></footer>
+</div>
+<script>
+(async () => {
+    const slug = new URLSearchParams(location.search).get('slug') || '';
+    const body = document.getElementById('body');
+    if (!/^[a-z0-9-]+$/.test(slug)) { body.innerHTML = '<p>Post not found.</p>'; return; }
+    try {
+        const posts = await (await fetch('posts/index.json', { cache: 'no-store' })).json();
+        const p = posts.find(x => x.slug === slug);
+        if (!p) throw 0;
+        const md = await (await fetch('posts/' + slug + '.md', { cache: 'no-store' })).text();
+        document.title = p.title + ' — Gagandeep Singh';
+        const url = 'https://realgagandeep.github.io/personalProfile/post.html?slug=' + slug;
+        const desc = p.summary || md.replace(/[#*_>`\[\]()]/g, '').trim().slice(0, 155);
+        const addMeta = (attr, k, v) => { const m = document.createElement('meta'); m.setAttribute(attr, k); m.content = v; document.head.append(m); };
+        addMeta('name', 'description', desc);
+        addMeta('property', 'og:title', p.title);
+        addMeta('property', 'og:description', desc);
+        addMeta('property', 'og:type', 'article');
+        addMeta('property', 'og:url', url);
+        const c = document.createElement('link'); c.rel = 'canonical'; c.href = url; document.head.append(c);
+        const ld = document.createElement('script'); ld.type = 'application/ld+json';
+        ld.textContent = JSON.stringify({ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: p.title,
+            datePublished: p.date, description: desc, url, author: { '@type': 'Person', name: 'Gagandeep Singh', url: 'https://realgagandeep.github.io/personalProfile/' } });
+        document.head.append(ld);
+        document.getElementById('title').textContent = p.title;
+        if (p.date) document.getElementById('date').textContent =
+            new Date(p.date + 'T00:00:00').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+        body.innerHTML = DOMPurify.sanitize(marked.parse(md));
+    } catch { body.innerHTML = '<p>Post not found.</p>'; }
+})();
+</script>
+</body>
+</html>

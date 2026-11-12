@@ -1,52 +1,96 @@
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap');
+
+:root {
+    --bg: #faf9f5;
+    --text: #1f1e1d;
+    --muted: #6b6a66;
+    --rule: #e3e1d9;
+    --accent: #b0532c;
+}
+
+* { box-sizing: border-box; }
+
 body {
-    font-family: 'Times New Roman', Times, serif;
-    text-align: justify;
-    text-justify: inter-word;
-    font-size: 17px;
-    background-color: #f4f4f4;
     margin: 0;
-    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+    font-size: 19px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
 }
 
 .container {
-    width: 80%;
+    max-width: 680px;
     margin: 0 auto;
-    background-color: white;
-    padding: 20px;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    padding: 56px 20px 80px;
 }
 
-header {
-    text-align: center;
-    margin-bottom: 20px;
-}
+a { color: var(--text); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+a:hover { color: var(--accent); text-decoration-color: var(--accent); }
 
-.profile-photo {
-    width: 150px;
-    height: 150px;
-    border-radius: 50%;
+nav.site {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 64px;
 }
+nav.site .name { font-weight: 600; text-decoration: none; font-size: 20px; }
+nav.site .links a { margin-left: 22px; color: var(--muted); text-decoration: none; font-size: 17px; }
+nav.site .links a:first-child { margin-left: 0; }
+nav.site .links a:hover { color: var(--accent); }
 
-h1 {
-    margin: 10px 0;
-    color: #333;
-}
-
-section {
-    margin-bottom: 20px;
-}
-
+h1 { font-size: 34px; font-weight: 600; line-height: 1.25; margin: 0 0 12px; }
 h2 {
-    color: #555;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 56px 0 18px;
 }
+.post-body h2 { font-size: 24px; text-transform: none; letter-spacing: 0; color: var(--text); margin: 40px 0 12px; }
+.post-body h3 { font-size: 20px; margin: 32px 0 8px; }
 
-ul {
-    list-style-type: disc;
-    padding-left: 20px;
+.intro { display: flex; gap: 28px; align-items: flex-start; }
+.intro img { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.subtitle { color: var(--muted); margin: 0 0 20px; }
+
+ul.plain { list-style: none; padding: 0; margin: 0; }
+ul.plain li { padding: 14px 0; border-top: 1px solid var(--rule); }
+ul.plain li:last-child { border-bottom: 1px solid var(--rule); }
+
+.essay-list a.title { font-size: 21px; text-decoration: none; }
+.meta { color: var(--muted); font-size: 15px; }
+
+.post-body img { max-width: 100%; }
+.post-body pre { background: #f0eee6; padding: 14px; overflow-x: auto; font-size: 15px; }
+.post-body code { font-size: .9em; }
+.post-body blockquote { border-left: 3px solid var(--rule); margin: 0; padding-left: 18px; color: var(--muted); }
+
+footer { margin-top: 80px; color: var(--muted); font-size: 15px; }
+
+/* admin */
+input, textarea, button, select {
+    font: inherit; font-size: 16px; color: var(--text);
+    background: #fff; border: 1px solid var(--rule); padding: 8px 10px; border-radius: 4px;
 }
+input, textarea { width: 100%; margin: 4px 0 14px; }
+textarea { min-height: 380px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; }
+button { cursor: pointer; background: var(--text); color: var(--bg); border-color: var(--text); }
+button.secondary { background: transparent; color: var(--text); }
+button.danger { background: transparent; color: #a33; border-color: #a33; }
+label { font-size: 15px; color: var(--muted); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.hidden { display: none !important; }
+.notice { font-size: 15px; color: var(--muted); }
+.error { color: #a33; font-size: 15px; }
 
-footer {
-    text-align: center;
-    margin-top: 20px;
-    color: #888;
+@media (max-width: 560px) {
+    body { font-size: 18px; }
+    .container { padding-top: 32px; }
+    .intro { flex-direction: column; }
+    nav.site { margin-bottom: 40px; }
 }
