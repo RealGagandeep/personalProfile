@@ -4,5 +4,11 @@
     "title": "Hello, World",
     "date": "2026-11-12",
     "summary": "A first note on what I'll write about here."
+  },
+  {
+    "slug": "the-benny-blanco-effect-a-hypothesis-on-increasing-cot-tokens-for-targeted-texts",
+    "title": "The Benny Blanco effect: A Hypothesis on increasing CoT tokens for targeted texts.",
+    "date": "2026-11-30",
+    "summary": ""
   }
 ]
